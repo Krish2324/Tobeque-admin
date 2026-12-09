@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Settings as SettingsIcon, Mail, CreditCard, Shield, Save, Plus, X, Truck, Info } from 'lucide-react';
+import { Settings as SettingsIcon, Mail, CreditCard, Shield, Save, Plus, X, Truck, Info, KeyRound } from 'lucide-react';
 import api from '../services/api';
 import { useNotification } from '../context/NotificationContext';
 import { useAuth } from '../context/AuthContext';
 import { resolveImageUrl } from '../utils/imageUrl';
 import RichTextEditor from '../components/RichTextEditor';
+import EventPortalAccessSettings from '../components/EventPortalAccessSettings';
 
 const Settings = () => {
   const [activeTab, setActiveTab] = useState('general');
@@ -319,10 +320,26 @@ const Settings = () => {
             <Shield className="w-4.5 h-4.5" />
             Admin Profile
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('eventPortal')}
+            className={`w-full text-left text-xs font-semibold px-4 py-3 rounded-xl flex items-center gap-2.5 transition-all ${
+              activeTab === 'eventPortal'
+                ? 'bg-brand-500 text-white shadow-lg shadow-brand-500/20'
+                : 'text-slate-650 hover:bg-slate-50 dark:text-slate-350 dark:hover:bg-slate-850'
+            }`}
+          >
+            <KeyRound className="w-4.5 h-4.5" />
+            Event Portal Access
+          </button>
         </div>
 
         {/* Right Tab Content View */}
         <div className="lg:col-span-3 glass-card p-6">
+          {activeTab === 'eventPortal' ? (
+            <EventPortalAccessSettings />
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
             
             {activeTab === 'shipping' && (
@@ -820,6 +837,7 @@ const Settings = () => {
             </div>
 
           </form>
+          )}
         </div>
 
       </div>

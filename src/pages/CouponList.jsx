@@ -20,11 +20,13 @@ const CouponList = () => {
   const [type, setType] = useState('percentage');
   const [discountValue, setDiscountValue] = useState('');
   const [minOrderAmount, setMinOrderAmount] = useState('0');
+  const [maxDiscountAmount, setMaxDiscountAmount] = useState('');
   const [usageLimit, setUsageLimit] = useState('100');
   const [startDate, setStartDate] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
   const [status, setStatus] = useState(true);
   const [freeShipping, setFreeShipping] = useState(false);
+  const [showOnEventForm, setShowOnEventForm] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const { showNotification } = useNotification();
@@ -57,17 +59,20 @@ const CouponList = () => {
       setType(coupon.type === 'percentage' ? 'percentage' : 'fixed');
       setDiscountValue(coupon.discountValue);
       setMinOrderAmount(coupon.minOrderAmount);
+      setMaxDiscountAmount(coupon.maxDiscountAmount ?? '');
       setUsageLimit(coupon.usageLimit);
       setStartDate(coupon.startDate ? coupon.startDate.substring(0, 10) : '');
       setExpiryDate(coupon.expiryDate ? coupon.expiryDate.substring(0, 10) : '');
       setStatus(coupon.status);
       setFreeShipping(coupon.freeShipping || false);
+      setShowOnEventForm(Boolean(coupon.show_on_event_form));
     } else {
       setEditingCoupon(null);
       setCode('');
       setType('percentage');
       setDiscountValue('');
       setMinOrderAmount('0');
+      setMaxDiscountAmount('');
       setUsageLimit('100');
       
       // Auto dates
@@ -79,6 +84,7 @@ const CouponList = () => {
       setExpiryDate(nextMonth.toISOString().substring(0, 10));
       setStatus(true);
       setFreeShipping(false);
+      setShowOnEventForm(false);
     }
     setModalOpen(true);
   };
@@ -97,11 +103,13 @@ const CouponList = () => {
         type,
         discountValue,
         minOrderAmount,
+        maxDiscountAmount: maxDiscountAmount === '' ? null : maxDiscountAmount,
         usageLimit,
         startDate,
         expiryDate,
         status,
-        freeShipping
+        freeShipping,
+        show_on_event_form: showOnEventForm
       };
 
       let res;
@@ -121,6 +129,24 @@ const CouponList = () => {
       showNotification(msg, 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleToggleEventForm = async (coupon) => {
+    try {
+      const nextVal = !Boolean(coupon.show_on_event_form);
+      const res = await api.put(`/api/coupons/${coupon.id}`, {
+        show_on_event_form: nextVal
+      });
+      if (res.data.success) {
+        showNotification(
+          `${coupon.code} ${nextVal ? 'enabled for Event Registration Form' : 'set to Standard coupon'}.`,
+          'success'
+        );
+        fetchCoupons();
+      }
+    } catch (err) {
+      showNotification(err.response?.data?.error || 'Failed to update event setting.', 'error');
     }
   };
 
@@ -145,10 +171,21 @@ const CouponList = () => {
       accessor: 'code',
       cell: (row) => (
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-650 flex items-center justify-center">
+          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+            row.show_on_event_form
+              ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
+              : 'bg-indigo-500/10 text-indigo-650'
+          }`}>
             <Ticket className="w-4 h-4" />
           </div>
-          <span className="font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">{row.code}</span>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">{row.code}</span>
+            {row.show_on_event_form && (
+              <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300 text-[9px] font-bold uppercase tracking-wider">
+                Event
+              </span>
+            )}
+          </div>
         </div>
       )
     },
@@ -204,6 +241,24 @@ const CouponList = () => {
         ) : (
           <span className="text-slate-400">-</span>
         )
+      )
+    },
+    {
+      header: 'Event Form',
+      accessor: 'show_on_event_form',
+      cell: (row) => (
+        <button
+          type="button"
+          onClick={() => handleToggleEventForm(row)}
+          title="Click to toggle availability on Event Registration Form"
+          className={`px-2.5 py-1 rounded-lg text-[10px] uppercase font-bold tracking-wider border transition-colors cursor-pointer ${
+            row.show_on_event_form
+              ? 'bg-violet-50 text-violet-700 border-violet-300 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-700'
+              : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+          }`}
+        >
+          {row.show_on_event_form ? 'Event Only ✓' : 'Standard'}
+        </button>
       )
     },
     {
@@ -317,6 +372,18 @@ const CouponList = () => {
               />
             </div>
             <div>
+              <label className="form-label text-xs">Maximum Discount ({currencySymbol}, optional)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="No cap"
+                value={maxDiscountAmount}
+                onChange={(e) => setMaxDiscountAmount(e.target.value)}
+                className="form-input text-xs"
+              />
+            </div>
+            <div>
               <label className="form-label text-xs">Voucher Usage Limit</label>
               <input
                 type="number"
@@ -376,6 +443,27 @@ const CouponList = () => {
                 Apply Free Shipping
               </label>
             </div>
+
+            <label
+              htmlFor="showOnEventForm"
+              className="flex items-start gap-3 p-3 rounded-xl border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/70 dark:bg-indigo-950/20 cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                id="showOnEventForm"
+                checked={showOnEventForm}
+                onChange={(e) => setShowOnEventForm(e.target.checked)}
+                className="mt-0.5 w-4 h-4 text-brand-600 border-slate-350 rounded"
+              />
+              <div>
+                <span className="block text-xs font-semibold text-slate-800 dark:text-slate-100">
+                  Show on Event Registration Form
+                </span>
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  When enabled, this promotional code becomes available for selection as a reward during physical event registration. Only customers who receive an event assignment can redeem it.
+                </span>
+              </div>
+            </label>
           </div>
 
           <button
