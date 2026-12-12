@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Eye, Search, ShieldAlert, Check, X, ShieldCheck, Trash2, Ticket } from 'lucide-react';
 import api from '../services/api';
 import Table from '../components/Table';
@@ -9,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
 
 const CustomerList = () => {
+  const navigate = useNavigate();
   const { currencySymbol } = useCurrency();
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -134,7 +136,13 @@ const CustomerList = () => {
             )}
           </div>
           <div className="flex flex-col">
-            <span className="font-semibold text-slate-800 dark:text-white">{row.firstName} {row.lastName}</span>
+            <button
+              type="button"
+              onClick={() => navigate(`/customers/${row.id}`)}
+              className="font-semibold text-slate-800 dark:text-white hover:text-brand-600 dark:hover:text-brand-400 text-left cursor-pointer transition-colors"
+            >
+              {`${row.firstName || ''} ${row.lastName || ''}`.trim() || row.phone || row.email || 'Customer'}
+            </button>
             <span className="text-[10px] text-slate-450 dark:text-slate-450">ID: #{row.id}</span>
           </div>
         </div>
@@ -200,11 +208,12 @@ const CustomerList = () => {
       cell: (row) => (
         <div className="flex items-center gap-2">
           <button
-            onClick={() => openHistoryModal(row)}
+            type="button"
+            onClick={() => navigate(`/customers/${row.id}`)}
             className="btn-secondary text-xs flex items-center justify-center gap-1 py-1.5 px-3 border border-slate-200 dark:border-slate-800"
           >
             <Eye className="w-3.5 h-3.5" />
-            History
+            Details
           </button>
           
           {['superadmin', 'manager'].includes(admin?.role) && (
@@ -222,7 +231,13 @@ const CustomerList = () => {
               </button>
               
               <button
-                onClick={() => setDeleteModal({ open: true, id: row.id, email: row.email })}
+                onClick={() =>
+                  setDeleteModal({
+                    open: true,
+                    id: row.id,
+                    email: `${row.firstName || ''} ${row.lastName || ''}`.trim() || row.email || row.phone || row.id
+                  })
+                }
                 className="p-2 rounded-xl flex items-center justify-center transition-colors bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-950/20 dark:text-red-400"
                 title="Delete Customer"
               >
@@ -452,7 +467,7 @@ const CustomerList = () => {
         onClose={() => setDeleteModal({ open: false, id: null, email: '' })}
         onConfirm={() => deleteCustomer(deleteModal.id, deleteModal.email)}
         title="Delete Customer"
-        message={`Are you absolutely sure you want to delete "${deleteModal.email}"? All their data will be permanently removed.`}
+        message={`Are you sure you want to delete "${deleteModal.email}"? All their data—including event registrations and assigned promo codes—will be permanently removed and can no longer be used.`}
       />
 
       <DeleteModal

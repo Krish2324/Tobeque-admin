@@ -6,28 +6,14 @@ import {
   CheckCircle2,
   RefreshCw,
   Calendar,
-  Plus,
-  Edit,
-  Trash2,
-  Pause,
-  Play,
-  Check,
   Search,
   FilterX
 } from 'lucide-react';
 import api from '../services/api';
 import Table from '../components/Table';
-import Modal from '../components/Modal';
 import StatsCard from '../components/StatsCard';
 import { useNotification } from '../context/NotificationContext';
 import { useCurrency } from '../context/CurrencyContext';
-
-const STATUS_BADGE = {
-  draft: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
-  active: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400',
-  paused: 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400',
-  completed: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/30 dark:text-indigo-400'
-};
 
 const EventManagement = () => {
   const { showNotification } = useNotification();
@@ -38,9 +24,7 @@ const EventManagement = () => {
   const [loadingParticipants, setLoadingParticipants] = useState(true);
 
   const [events, setEvents] = useState([]);
-  const [managers, setManagers] = useState([]);
   const [coupons, setCoupons] = useState([]);
-  const [eligibleCoupons, setEligibleCoupons] = useState([]);
 
   // Participants state
   const [participants, setParticipants] = useState([]);
@@ -60,19 +44,6 @@ const EventManagement = () => {
   const [filterStartDate, setFilterStartDate] = useState('');
   const [filterEndDate, setFilterEndDate] = useState('');
 
-  // Event create/edit modal state
-  const [eventModalOpen, setEventModalOpen] = useState(false);
-  const [editingEvent, setEditingEvent] = useState(null);
-  const [evName, setEvName] = useState('');
-  const [evDescription, setEvDescription] = useState('');
-  const [evDate, setEvDate] = useState('');
-  const [evStatus, setEvStatus] = useState('active');
-  const [evPromoIds, setEvPromoIds] = useState([]);
-  const [evAllowAllManagers, setEvAllowAllManagers] = useState(true);
-  const [evManagerIds, setEvManagerIds] = useState([]);
-  const [evRegLimit, setEvRegLimit] = useState('');
-  const [savingEvent, setSavingEvent] = useState(false);
-
   const formatDiscount = (c) => {
     if (!c) return '-';
     return c.type === 'percentage' ? `${c.discountValue}% OFF` : `${currencySymbol}${c.discountValue} OFF`;
@@ -81,19 +52,15 @@ const EventManagement = () => {
   const loadBaseData = useCallback(async () => {
     setLoadingBase(true);
     try {
-      const [evRes, mgrRes, cpRes, eligRes] = await Promise.all([
+      const [evRes, cpRes] = await Promise.all([
         api.get('/api/events'),
-        api.get('/api/event-managers').catch(() => ({ data: { managers: [] } })),
-        api.get('/api/coupons'),
-        api.get('/api/coupons/event-eligible')
+        api.get('/api/coupons')
       ]);
 
       if (evRes.data?.success) setEvents(evRes.data.events || []);
-      if (mgrRes.data?.managers) setManagers(mgrRes.data.managers || []);
       if (cpRes.data?.success) setCoupons(cpRes.data.coupons || []);
-      if (eligRes.data?.success) setEligibleCoupons(eligRes.data.coupons || []);
     } catch (err) {
-      console.error('Error loading event management base data:', err);
+      console.error('Error loading event management data:', err);
       showNotification(err.response?.data?.error || 'Failed to load event management data.', 'error');
     } finally {
       setLoadingBase(false);
@@ -153,96 +120,6 @@ const EventManagement = () => {
     filterStatus !== 'all' ||
     Boolean(filterStartDate) ||
     Boolean(filterEndDate);
-
-  const openEventModal = (ev = null) => {
-    if (ev) {
-      setEditingEvent(ev);
-      setEvName(ev.name || '');
-      setEvDescription(ev.description || '');
-      setEvDate(ev.eventDate ? ev.eventDate.substring(0, 10) : '');
-      setEvStatus(ev.status || 'draft');
-      setEvPromoIds((ev.promoCodes || []).map((c) => String(c.id || c._id)));
-      setEvAllowAllManagers(ev.allowAllManagers !== false);
-      setEvManagerIds((ev.assignedManagers || []).map((m) => String(m.id || m._id)));
-      setEvRegLimit(ev.registrationLimit ? String(ev.registrationLimit) : '');
-    } else {
-      setEditingEvent(null);
-      setEvName('');
-      setEvDescription('');
-      setEvDate(new Date().toISOString().substring(0, 10));
-      setEvStatus('active');
-      setEvPromoIds(eligibleCoupons.map((c) => String(c.id || c._id)));
-      setEvAllowAllManagers(true);
-      setEvManagerIds([]);
-      setEvRegLimit('');
-    }
-    setEventModalOpen(true);
-  };
-
-  const toggleId = (id, setter) => {
-    setter((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
-
-  const handleSaveEvent = async (e) => {
-    e.preventDefault();
-    if (!evName.trim() || !evDate) {
-      showNotification('Event name and date are required.', 'warning');
-      return;
-    }
-    if (evPromoIds.length === 0) {
-      showNotification('Please select at least one eligible promotional code.', 'warning');
-      return;
-    }
-
-    setSavingEvent(true);
-    try {
-      const payload = {
-        name: evName.trim(),
-        description: evDescription.trim(),
-        eventDate: evDate,
-        status: evStatus,
-        promoCodes: evPromoIds,
-        allowAllManagers: evAllowAllManagers,
-        assignedManagers: evAllowAllManagers ? [] : evManagerIds,
-        registrationLimit: evRegLimit === '' ? null : parseInt(evRegLimit, 10)
-      };
-
-      if (editingEvent) {
-        await api.put(`/api/events/${editingEvent.id}`, payload);
-        showNotification('Event updated successfully.', 'success');
-      } else {
-        await api.post('/api/events', payload);
-        showNotification('Event created successfully.', 'success');
-      }
-      setEventModalOpen(false);
-      loadBaseData();
-    } catch (err) {
-      showNotification(err.response?.data?.error || 'Failed to save event.', 'error');
-    } finally {
-      setSavingEvent(false);
-    }
-  };
-
-  const handleQuickStatus = async (ev, nextStatus) => {
-    try {
-      await api.put(`/api/events/${ev.id}/status`, { status: nextStatus });
-      showNotification(`Event "${ev.name}" marked as ${nextStatus}.`, 'success');
-      loadBaseData();
-    } catch (err) {
-      showNotification(err.response?.data?.error || 'Failed to update event status.', 'error');
-    }
-  };
-
-  const handleDeleteEvent = async (ev) => {
-    if (!window.confirm(`Delete event "${ev.name}"?`)) return;
-    try {
-      await api.delete(`/api/events/${ev.id}`);
-      showNotification(`Event "${ev.name}" deleted.`, 'success');
-      loadBaseData();
-    } catch (err) {
-      showNotification(err.response?.data?.error || 'Failed to delete event.', 'error');
-    }
-  };
 
   const participantColumns = [
     {
@@ -375,17 +252,6 @@ const EventManagement = () => {
     }
   ];
 
-  const modalCouponsList = (() => {
-    const map = new Map(eligibleCoupons.map((c) => [String(c.id || c._id), c]));
-    if (editingEvent?.promoCodes) {
-      editingEvent.promoCodes.forEach((c) => {
-        const key = String(c.id || c._id);
-        if (!map.has(key)) map.set(key, c);
-      });
-    }
-    return Array.from(map.values());
-  })();
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -393,7 +259,7 @@ const EventManagement = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-white">Event Management</h1>
           <p className="text-xs text-slate-450 dark:text-slate-400 font-medium">
-            View users registered from the event form, track assigned promo codes, and manage event campaigns
+            View users registered from the event form, their assigned promo codes, and registration counts per event
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -582,256 +448,60 @@ const EventManagement = () => {
         </div>
       )}
 
-      {/* TAB 2: EVENTS */}
+      {/* TAB 2: EVENTS (READ-ONLY SUMMARY) */}
       {activeTab === 'events' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 glass-card p-5">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Promo codes marked <strong>Show on Event Registration Form</strong> in Promo Codes automatically appear on the Event Registration Form. You can also configure named events below.
-            </p>
-            <button
-              type="button"
-              onClick={() => openEventModal()}
-              className="btn-primary py-2.5 px-4 rounded-xl text-xs font-semibold shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              Create Event
-            </button>
-          </div>
-
-          <div className="glass-card p-6">
-            {loadingBase && events.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-400">Loading events...</div>
-            ) : events.length === 0 ? (
-              <div className="py-10 text-center space-y-2">
-                <Calendar className="w-8 h-8 text-slate-300 mx-auto" />
-                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">No named events configured</p>
-                <p className="text-xs text-slate-400">
-                  Registrations still work directly using promo codes enabled for the Event Registration Form.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-2xl border border-slate-200/50 dark:border-slate-800">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-100/70 dark:bg-slate-850/50 text-slate-600 dark:text-slate-300 uppercase font-bold tracking-wider text-[10px]">
-                    <tr>
-                      <th className="px-4 py-3">Event</th>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-center">Participants</th>
-                      <th className="px-4 py-3 text-center">Assigned</th>
-                      <th className="px-4 py-3 text-center">Redeemed</th>
-                      <th className="px-4 py-3 text-right">Actions</th>
+        <div className="glass-card p-6">
+          {loadingBase && events.length === 0 ? (
+            <div className="py-12 text-center text-xs text-slate-400">Loading events...</div>
+          ) : events.length === 0 ? (
+            <div className="py-10 text-center space-y-2">
+              <Calendar className="w-8 h-8 text-slate-300 mx-auto" />
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">No events found</p>
+              <p className="text-xs text-slate-400">
+                Users registered through the event form are shown under Registered Users &amp; Promo Codes.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-slate-200/50 dark:border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-100/70 dark:bg-slate-850/50 text-slate-600 dark:text-slate-300 uppercase font-bold tracking-wider text-[10px]">
+                  <tr>
+                    <th className="px-5 py-3.5">Event Name</th>
+                    <th className="px-5 py-3.5 text-center">Registered Users</th>
+                    <th className="px-5 py-3.5 text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {events.map((ev) => (
+                    <tr key={ev.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                      <td className="px-5 py-4 font-bold text-slate-800 dark:text-white">
+                        {ev.name}
+                      </td>
+                      <td className="px-5 py-4 text-center">
+                        <span className="inline-flex items-center justify-center px-3 py-1 rounded-full bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300 font-bold">
+                          {ev.stats?.participantCount ?? 0}
+                        </span>
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilterEventId(ev.id);
+                            setActiveTab('participants');
+                          }}
+                          className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          View Users
+                        </button>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {events.map((ev) => (
-                      <tr key={ev.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                        <td className="px-4 py-3">
-                          <div className="font-bold text-slate-800 dark:text-white">{ev.name}</div>
-                          {ev.description && (
-                            <div className="text-[11px] text-slate-400 truncate max-w-xs">{ev.description}</div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
-                          {new Date(ev.eventDate).toLocaleDateString()}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase ${STATUS_BADGE[ev.status] || STATUS_BADGE.draft}`}>
-                            {ev.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-center font-bold">{ev.stats?.participantCount ?? 0}</td>
-                        <td className="px-4 py-3 text-center font-bold text-indigo-600">{ev.stats?.assignedRewardCount ?? 0}</td>
-                        <td className="px-4 py-3 text-center font-bold text-emerald-600">{ev.stats?.redeemedRewardCount ?? 0}</td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFilterEventId(ev.id);
-                              setActiveTab('participants');
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[10px] font-bold uppercase hover:bg-slate-100 dark:hover:bg-slate-800"
-                          >
-                            View Users
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEventModal(ev)}
-                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                            title="Edit Event"
-                          >
-                            <Edit className="w-3.5 h-3.5 inline" />
-                          </button>
-                          {ev.status === 'active' ? (
-                            <button
-                              type="button"
-                              onClick={() => handleQuickStatus(ev, 'paused')}
-                              className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700"
-                              title="Pause Event"
-                            >
-                              <Pause className="w-3.5 h-3.5 inline" />
-                            </button>
-                          ) : ev.status !== 'completed' ? (
-                            <button
-                              type="button"
-                              onClick={() => handleQuickStatus(ev, 'active')}
-                              className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700"
-                              title="Activate Event"
-                            >
-                              <Play className="w-3.5 h-3.5 inline" />
-                            </button>
-                          ) : null}
-                          {ev.status !== 'completed' && (
-                            <button
-                              type="button"
-                              onClick={() => handleQuickStatus(ev, 'completed')}
-                              className="p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700"
-                              title="Mark Completed"
-                            >
-                              <Check className="w-3.5 h-3.5 inline" />
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteEvent(ev)}
-                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
-                            title="Delete Event"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 inline" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
-
-      {/* Create / Edit Event Modal */}
-      <Modal
-        isOpen={eventModalOpen}
-        onClose={() => setEventModalOpen(false)}
-        title={editingEvent ? `Edit Event: ${editingEvent.name}` : 'Create Event'}
-      >
-        <form onSubmit={handleSaveEvent} className="space-y-4 text-xs">
-          <div>
-            <label className="form-label text-xs">Event Name *</label>
-            <input
-              type="text"
-              required
-              value={evName}
-              onChange={(e) => setEvName(e.target.value)}
-              className="form-input text-xs"
-            />
-          </div>
-          <div>
-            <label className="form-label text-xs">Description</label>
-            <textarea
-              rows={2}
-              value={evDescription}
-              onChange={(e) => setEvDescription(e.target.value)}
-              className="form-input text-xs"
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="form-label text-xs">Event Date *</label>
-              <input
-                type="date"
-                required
-                value={evDate}
-                onChange={(e) => setEvDate(e.target.value)}
-                className="form-input text-xs"
-              />
-            </div>
-            <div>
-              <label className="form-label text-xs">Status</label>
-              <select
-                value={evStatus}
-                onChange={(e) => setEvStatus(e.target.value)}
-                className="form-input text-xs h-[38px] py-1"
-              >
-                <option value="draft">Draft</option>
-                <option value="active">Active</option>
-                <option value="paused">Paused</option>
-                <option value="completed">Completed</option>
-              </select>
-            </div>
-            <div>
-              <label className="form-label text-xs">Registration Limit</label>
-              <input
-                type="number"
-                min="1"
-                placeholder="Unlimited"
-                value={evRegLimit}
-                onChange={(e) => setEvRegLimit(e.target.value)}
-                className="form-input text-xs"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="form-label text-xs">Event Promotional Codes *</label>
-            {modalCouponsList.length === 0 ? (
-              <p className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800">
-                No event-eligible promo codes found. Enable &quot;Show on Event Registration Form&quot; in Promo Codes first.
-              </p>
-            ) : (
-              <div className="max-h-40 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 space-y-1.5">
-                {modalCouponsList.map((c) => {
-                  const idStr = String(c.id || c._id);
-                  return (
-                    <label key={idStr} className="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800">
-                      <input
-                        type="checkbox"
-                        checked={evPromoIds.includes(idStr)}
-                        onChange={() => toggleId(idStr, setEvPromoIds)}
-                      />
-                      <span className="font-bold text-slate-800 dark:text-white">{c.code}</span>
-                      <span className="text-slate-500">({formatDiscount(c)})</span>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={evAllowAllManagers}
-                onChange={(e) => setEvAllowAllManagers(e.target.checked)}
-              />
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
-                Allow All Active Event Managers
-              </span>
-            </label>
-            {!evAllowAllManagers && managers.length > 0 && (
-              <div className="mt-2 max-h-32 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl p-2 space-y-1">
-                {managers.map((m) => (
-                  <label key={m.id} className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={evManagerIds.includes(m.id)}
-                      onChange={() => toggleId(m.id, setEvManagerIds)}
-                    />
-                    <span>{m.name} (@{m.username})</span>
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <button type="submit" disabled={savingEvent} className="btn-primary w-full py-2.5 text-xs font-semibold">
-            {savingEvent ? 'Saving...' : editingEvent ? 'Update Event' : 'Create Event'}
-          </button>
-        </form>
-      </Modal>
     </div>
   );
 };

@@ -9,6 +9,7 @@ import CategoryList from '../pages/CategoryList';
 import OrderList from '../pages/OrderList';
 import OrderDetail from '../pages/OrderDetail';
 import CustomerList from '../pages/CustomerList';
+import CustomerDetail from '../pages/CustomerDetail';
 import CouponList from '../pages/CouponList';
 import EventManagement from '../pages/EventManagement';
 import InventoryList from '../pages/InventoryList';
@@ -58,6 +59,7 @@ const AppRoutes = () => {
 
         {/* Customers */}
         <Route path="customers" element={<CustomerList />} />
+        <Route path="customers/:id" element={<CustomerDetail />} />
 
         {/* Coupons */}
         <Route path="coupons" element={<CouponList />} />
