@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard, ShoppingBag, FolderTree, ShoppingCart, Users,
   Ticket, ClipboardList, Image, Star, FileBarChart, Settings,
-  Activity, LogOut, ChevronLeft, ChevronRight, Menu, X, Layers, MessageSquare, Briefcase, HelpCircle, Mail, BookOpen, FileText, Camera, PenTool, List, Bell, Trash2
+  Activity, LogOut, ChevronLeft, ChevronRight, Menu, X, Layers, MessageSquare, Briefcase, HelpCircle, Mail, BookOpen, FileText, Camera, PenTool, List, Bell, Trash2, CalendarCheck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -39,6 +39,7 @@ const Sidebar = ({ isOpen, toggleSidebar, mobileOpen, toggleMobileSidebar }) => 
       items: [
         { name: 'Promo Banners', path: '/banners', icon: Image, roles: ['superadmin', 'manager'] },
         { name: 'Promo Codes', path: '/coupons', icon: Ticket, roles: ['superadmin', 'manager', 'editor'] },
+        { name: 'Event Management', path: '/event-management', icon: CalendarCheck, roles: ['superadmin', 'manager', 'editor'] },
         { name: 'Season Collection', path: '/season-collection', icon: Layers, roles: ['superadmin', 'manager', 'editor'] },
         { name: 'Style Journal', path: '/style-journal', icon: PenTool, roles: ['superadmin', 'manager', 'editor'] },
         { name: 'About Us', path: '/about-us', icon: Users, roles: ['superadmin', 'manager'] },

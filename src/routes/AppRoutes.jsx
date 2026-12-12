@@ -10,6 +10,7 @@ import OrderList from '../pages/OrderList';
 import OrderDetail from '../pages/OrderDetail';
 import CustomerList from '../pages/CustomerList';
 import CouponList from '../pages/CouponList';
+import EventManagement from '../pages/EventManagement';
 import InventoryList from '../pages/InventoryList';
 import BannerList from '../pages/BannerList';
 import ReviewList from '../pages/ReviewList';
@@ -60,6 +61,9 @@ const AppRoutes = () => {
 
         {/* Coupons */}
         <Route path="coupons" element={<CouponList />} />
+
+        {/* Event Management */}
+        <Route path="event-management" element={<EventManagement />} />
 
         {/* Inventory Audit logs */}
         <Route path="inventory" element={<InventoryList />} />

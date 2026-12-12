@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Eye, Search, ShieldAlert, Check, X, ShieldCheck, Trash2 } from 'lucide-react';
+import { Eye, Search, ShieldAlert, Check, X, ShieldCheck, Trash2, Ticket } from 'lucide-react';
 import api from '../services/api';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
@@ -25,6 +25,7 @@ const CustomerList = () => {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [customerOrders, setCustomerOrders] = useState([]);
+  const [customerPromoAssignments, setCustomerPromoAssignments] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   const { showNotification } = useNotification();
@@ -86,19 +87,22 @@ const CustomerList = () => {
     }
   };
 
-  // Open transaction history
+  // Open transaction history & assigned promo codes
   const openHistoryModal = async (cust) => {
     setSelectedCustomer(cust);
+    setCustomerOrders([]);
+    setCustomerPromoAssignments([]);
     setHistoryOpen(true);
     setLoadingHistory(true);
     try {
       const res = await api.get(`/api/customers/${cust.id}`);
       if (res.data.success) {
-        setCustomerOrders(res.data.orders);
+        setCustomerOrders(res.data.orders || []);
+        setCustomerPromoAssignments(res.data.promoAssignments || []);
       }
     } catch (err) {
       console.error('Error loading history orders:', err);
-      showNotification('Failed to load customer transactions.', 'error');
+      showNotification('Failed to load customer details.', 'error');
     } finally {
       setLoadingHistory(false);
     }
@@ -139,12 +143,42 @@ const CustomerList = () => {
     {
       header: 'Email address',
       accessor: 'email',
-      cell: (row) => <span className="text-xs text-slate-700 dark:text-slate-200">{row.email}</span>
+      cell: (row) => (
+        <span className="text-xs text-slate-700 dark:text-slate-200">
+          {row.email || <span className="text-slate-400 italic">No email</span>}
+        </span>
+      )
     },
     {
       header: 'Phone Number',
       accessor: 'phone',
       cell: (row) => <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{row.phone || 'No phone'}</span>
+    },
+    {
+      header: 'Event Promos',
+      accessor: (row) => (row.promoAssignments || []).map((a) => a.coupon?.code).filter(Boolean).join(', ') || '-',
+      cell: (row) => {
+        const list = row.promoAssignments || [];
+        if (list.length === 0) {
+          return <span className="text-xs text-slate-400">-</span>;
+        }
+        return (
+          <div className="flex flex-wrap gap-1">
+            {list.map((a) => (
+              <span
+                key={a.id}
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wider ${
+                  a.status === 'redeemed'
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
+                    : 'bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-300'
+                }`}
+              >
+                {a.coupon?.code || 'PROMO'} · {a.status}
+              </span>
+            ))}
+          </div>
+        );
+      }
     },
     {
       header: 'Status',
@@ -281,6 +315,91 @@ const CustomerList = () => {
                 {selectedCustomer && getStatusBadge(selectedCustomer.status)}
               </div>
             </div>
+          </div>
+
+          {/* Event Assigned Promo Codes */}
+          <div className="space-y-3.5">
+            <h4 className="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-wider flex items-center gap-2">
+              <Ticket className="w-4 h-4 text-violet-600" />
+              Event Assigned Promo Codes
+            </h4>
+            {loadingHistory ? (
+              <div className="flex justify-center py-6">
+                <div className="w-6 h-6 border-2 border-brand-500 border-t-transparent rounded-full animate-spin" />
+              </div>
+            ) : customerPromoAssignments.length === 0 ? (
+              <div className="text-center py-6 text-xs font-semibold text-slate-450 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
+                No event promo codes assigned to this customer.
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-slate-200/50 dark:border-slate-800 bg-white/50 dark:bg-dark-950/20">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-100/50 dark:bg-slate-850/50 text-slate-400 dark:text-slate-450 font-bold uppercase tracking-wider text-[9px] border-b border-slate-200/40 dark:border-slate-800">
+                      <th className="px-4 py-3">Promo Code</th>
+                      <th className="px-4 py-3">Offer</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Assigned On</th>
+                      <th className="px-4 py-3">Expiry</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-850/50">
+                    {customerPromoAssignments.map((pa) => {
+                      const st = pa.status;
+                      const statusClass =
+                        st === 'redeemed'
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
+                          : st === 'unused'
+                          ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400'
+                          : st === 'reserved'
+                          ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400'
+                          : 'bg-rose-50 text-rose-700 dark:bg-rose-950/30 dark:text-rose-400';
+
+                      return (
+                        <tr key={pa.id} className="hover:bg-slate-50/20">
+                          <td className="px-4 py-3">
+                            <span className="px-2.5 py-1 rounded-lg bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 font-extrabold uppercase tracking-wider">
+                              {pa.coupon?.code || '-'}
+                            </span>
+                            {pa.event?.name && (
+                              <div className="text-[10px] text-slate-400 mt-1">Event: {pa.event.name}</div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-200">
+                            {pa.coupon
+                              ? pa.coupon.type === 'percentage'
+                                ? `${pa.coupon.discountValue}% OFF`
+                                : `${currencySymbol}${pa.coupon.discountValue} OFF`
+                              : '-'}
+                            {pa.coupon?.minOrderAmount > 0 && (
+                              <div className="text-[10px] text-slate-400 font-normal">
+                                Min {currencySymbol}{pa.coupon.minOrderAmount}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wider ${statusClass}`}>
+                              {st === 'unused' ? 'Assigned (Unused)' : st}
+                            </span>
+                            {pa.redeemedOrder?.orderNumber && (
+                              <div className="text-[10px] font-semibold text-emerald-600 mt-1">
+                                Order #{pa.redeemedOrder.orderNumber}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
+                            {pa.assignedAt ? new Date(pa.assignedAt).toLocaleDateString() : '-'}
+                          </td>
+                          <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
+                            {pa.coupon?.expiryDate ? new Date(pa.coupon.expiryDate).toLocaleDateString() : '-'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
           {/* Orders History list */}
