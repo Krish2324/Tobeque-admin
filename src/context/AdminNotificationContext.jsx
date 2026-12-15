@@ -1,26 +1,66 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from './AuthContext';
-import { useNotification } from './NotificationContext';
 import {
   getAdminNotifications,
-  getAdminUnreadCount,
   markAdminNotificationAsRead,
   markAllAdminNotificationsAsRead,
   getAdminNotificationStreamUrl
 } from '../services/adminNotificationService';
 
 const AdminNotificationContext = createContext(null);
+const ALERTED_STORAGE_KEY = 'admin_alerted_order_notifs';
+
+const readAlertedIds = () => {
+  try {
+    const raw = sessionStorage.getItem(ALERTED_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return new Set();
+  }
+};
+
+const writeAlertedIds = (idSet) => {
+  try {
+    sessionStorage.setItem(ALERTED_STORAGE_KEY, JSON.stringify([...idSet].slice(-60)));
+  } catch {
+    // Ignore storage quota errors
+  }
+};
+
+const getNotifKey = (n) => String(n?._id || n?.orderNumber || '');
 
 export const AdminNotificationProvider = ({ children }) => {
   const { token } = useAuth();
-  const { showNotification } = useNotification();
 
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [notifPanelOpen, setNotifPanelOpen] = useState(false);
+  const [newOrderPopup, setNewOrderPopup] = useState(null);
 
   const eventSourceRef = useRef(null);
   const reconnectTimeoutRef = useRef(null);
+  const knownIdsRef = useRef(new Set());
+  const alertedIdsRef = useRef(readAlertedIds());
+  const initializedRef = useRef(false);
+
+  const dismissOrderPopup = useCallback(() => {
+    setNewOrderPopup(null);
+  }, []);
+
+  // Show popup & auto-open notification panel only when a brand-new order arrives
+  const triggerNewOrderAlert = useCallback((notif) => {
+    if (!notif || notif.isRead) return;
+    const key = getNotifKey(notif);
+    if (!key || alertedIdsRef.current.has(key)) return;
+
+    alertedIdsRef.current.add(key);
+    writeAlertedIds(alertedIdsRef.current);
+
+    setNewOrderPopup(notif);
+    setNotifPanelOpen(true);
+  }, []);
 
   // ── Fetch notifications list & unread count ──────────────────────────────
   const fetchNotifications = useCallback(async (isBackground = false) => {
@@ -29,15 +69,38 @@ export const AdminNotificationProvider = ({ children }) => {
     try {
       const res = await getAdminNotifications({ limit: 30 });
       if (res.success && res.data) {
-        setNotifications(res.data.notifications || []);
+        const list = res.data.notifications || [];
+        setNotifications(list);
         setUnreadCount(typeof res.data.unreadCount === 'number' ? res.data.unreadCount : 0);
+
+        if (!initializedRef.current) {
+          // Baseline existing notifications silently on initial load
+          initializedRef.current = true;
+          list.forEach((item) => {
+            const k = getNotifKey(item);
+            if (k) knownIdsRef.current.add(k);
+          });
+        } else {
+          // Subsequent polls: alert only when a genuinely new unread order arrives
+          const newlyArrivedUnread = list.filter((item) => {
+            const k = getNotifKey(item);
+            return k && !knownIdsRef.current.has(k) && !item.isRead;
+          });
+          list.forEach((item) => {
+            const k = getNotifKey(item);
+            if (k) knownIdsRef.current.add(k);
+          });
+          if (newlyArrivedUnread.length > 0) {
+            triggerNewOrderAlert(newlyArrivedUnread[0]);
+          }
+        }
       }
     } catch (err) {
       console.error('[AdminNotifications] Failed to load notifications:', err);
     } finally {
       if (!isBackground) setLoading(false);
     }
-  }, [token]);
+  }, [token, triggerNewOrderAlert]);
 
   // ── Mark a single notification as read ────────────────────────────────────
   const markAsRead = useCallback(async (id) => {
@@ -47,6 +110,7 @@ export const AdminNotificationProvider = ({ children }) => {
       prev.map((item) => (item._id === id ? { ...item, isRead: true } : item))
     );
     setUnreadCount((prev) => Math.max(0, prev - 1));
+    setNewOrderPopup((prev) => (prev && prev._id === id ? null : prev));
 
     try {
       await markAdminNotificationAsRead(id);
@@ -62,6 +126,7 @@ export const AdminNotificationProvider = ({ children }) => {
     // Optimistic UI update
     setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
     setUnreadCount(0);
+    setNewOrderPopup(null);
 
     try {
       await markAllAdminNotificationsAsRead();
@@ -95,6 +160,8 @@ export const AdminNotificationProvider = ({ children }) => {
 
           if (payload.event === 'new_order_notification' && payload.notification) {
             const newNotif = payload.notification;
+            const k = getNotifKey(newNotif);
+            if (k) knownIdsRef.current.add(k);
 
             // Prepend new notification avoiding duplicates
             setNotifications((prev) => {
@@ -111,16 +178,14 @@ export const AdminNotificationProvider = ({ children }) => {
               setUnreadCount((prev) => prev + 1);
             }
 
-            // Visual Toast Alert in admin panel
-            if (showNotification) {
-              showNotification(
-                newNotif.message || `New Order Received: #${newNotif.orderNumber || ''}`,
-                'info'
-              );
-            }
+            // Show floating popup & open notification panel
+            triggerNewOrderAlert(newNotif);
           } else if (payload.event === 'read_status_changed') {
             setNotifications((prev) =>
               prev.map((n) => (n._id === payload.notificationId ? { ...n, isRead: true } : n))
+            );
+            setNewOrderPopup((prev) =>
+              prev && prev._id === payload.notificationId ? null : prev
             );
             if (typeof payload.unreadCount === 'number') {
               setUnreadCount(payload.unreadCount);
@@ -128,6 +193,7 @@ export const AdminNotificationProvider = ({ children }) => {
           } else if (payload.event === 'all_read') {
             setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
             setUnreadCount(0);
+            setNewOrderPopup(null);
           }
         } catch (parseErr) {
           // Ignore comments or keepalive messages
@@ -148,13 +214,17 @@ export const AdminNotificationProvider = ({ children }) => {
     } catch (err) {
       console.warn('[AdminNotifications] SSE connection init error:', err);
     }
-  }, [token, showNotification]);
+  }, [token, triggerNewOrderAlert]);
 
   // Connect & load on login/mount
   useEffect(() => {
     if (!token) {
       setNotifications([]);
       setUnreadCount(0);
+      setNotifPanelOpen(false);
+      setNewOrderPopup(null);
+      knownIdsRef.current.clear();
+      initializedRef.current = false;
       if (eventSourceRef.current) {
         eventSourceRef.current.close();
         eventSourceRef.current = null;
@@ -165,20 +235,27 @@ export const AdminNotificationProvider = ({ children }) => {
     fetchNotifications(false);
     connectSSE();
 
-    // Fallback sync interval every 30 seconds to guarantee fresh data across tabs
+    // Fallback sync interval every 15 seconds so delayed/dropped SSE still surfaces new orders promptly
     const interval = setInterval(() => {
       fetchNotifications(true);
-    }, 30000);
+    }, 15000);
 
-    // Refresh immediately on window focus
+    // Refresh immediately on window focus or tab visibility restore
     const onFocus = () => {
       fetchNotifications(true);
     };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchNotifications(true);
+      }
+    };
     window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       clearInterval(interval);
       window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (eventSourceRef.current) {
         eventSourceRef.current.close();
@@ -191,6 +268,10 @@ export const AdminNotificationProvider = ({ children }) => {
     notifications,
     unreadCount,
     loading,
+    notifPanelOpen,
+    setNotifPanelOpen,
+    newOrderPopup,
+    dismissOrderPopup,
     markAsRead,
     markAllAsRead,
     refreshNotifications: fetchNotifications

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { Menu, Sun, Moon, Bell, ChevronDown, User, LogOut, ShoppingBag, ChevronRight } from 'lucide-react';
+import { Menu, Sun, Moon, Bell, ChevronDown, User, LogOut, ShoppingBag, ChevronRight, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useAdminNotifications } from '../context/AdminNotificationContext';
@@ -21,11 +21,33 @@ const formatTimeAgo = (dateStr) => {
 const Navbar = ({ toggleSidebar, toggleMobileSidebar }) => {
   const { admin, logout } = useAuth();
   const { darkMode, toggleTheme } = useTheme();
-  const { notifications, unreadCount, loading: notifLoading, markAsRead, markAllAsRead } = useAdminNotifications();
+  const {
+    notifications,
+    unreadCount,
+    loading: notifLoading,
+    notifPanelOpen,
+    setNotifPanelOpen,
+    newOrderPopup,
+    dismissOrderPopup,
+    markAsRead,
+    markAllAsRead
+  } = useAdminNotifications();
   const location = useLocation();
   const navigate = useNavigate();
   const [profileOpen, setProfileOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
+  const notifContainerRef = useRef(null);
+
+  // Close notifications dropdown on outside click without blocking clicks on page elements
+  useEffect(() => {
+    if (!notifPanelOpen) return;
+    const handleOutsideClick = (event) => {
+      if (notifContainerRef.current && !notifContainerRef.current.contains(event.target)) {
+        setNotifPanelOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [notifPanelOpen, setNotifPanelOpen]);
 
   // Parse path breadcrumbs
   const getPageTitle = () => {
@@ -51,6 +73,7 @@ const Navbar = ({ toggleSidebar, toggleMobileSidebar }) => {
   };
 
   return (
+    <>
     <header className="sticky top-0 right-0 z-20 h-16 w-full glass-navbar flex items-center justify-between px-6">
       <div className="flex items-center gap-4">
         {/* Toggle buttons */}
@@ -82,10 +105,10 @@ const Navbar = ({ toggleSidebar, toggleMobileSidebar }) => {
         </button>
 
         {/* Notifications Bell & Dropdown */}
-        <div className="relative">
+        <div className="relative" ref={notifContainerRef}>
           <button
             onClick={() => {
-              setNotifOpen(!notifOpen);
+              setNotifPanelOpen(!notifPanelOpen);
               setProfileOpen(false);
             }}
             aria-label="Notifications"
@@ -100,10 +123,8 @@ const Navbar = ({ toggleSidebar, toggleMobileSidebar }) => {
             )}
           </button>
 
-          {notifOpen && (
+          {notifPanelOpen && (
             <>
-              {/* Overlay back to close */}
-              <div onClick={() => setNotifOpen(false)} className="fixed inset-0 z-30" />
               <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/80 rounded-2xl shadow-xl z-40 overflow-hidden">
                 {/* Dropdown Header */}
                 <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800/60 flex items-center justify-between">
@@ -151,7 +172,7 @@ const Navbar = ({ toggleSidebar, toggleMobileSidebar }) => {
                         key={n._id}
                         onClick={() => {
                           if (!n.isRead) markAsRead(n._id);
-                          setNotifOpen(false);
+                          setNotifPanelOpen(false);
                           if (n.orderId) {
                             navigate(`/orders/${n.orderId}`);
                           } else {
@@ -210,7 +231,7 @@ const Navbar = ({ toggleSidebar, toggleMobileSidebar }) => {
                 <div className="p-2 border-t border-slate-100 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-850/50">
                   <Link
                     to="/orders"
-                    onClick={() => setNotifOpen(false)}
+                    onClick={() => setNotifPanelOpen(false)}
                     className="flex items-center justify-center gap-1.5 w-full py-1.5 text-xs font-semibold text-slate-650 hover:text-brand-600 dark:text-slate-300 dark:hover:text-brand-400 rounded-lg transition-colors"
                   >
                     <span>View All Orders</span>
@@ -227,7 +248,7 @@ const Navbar = ({ toggleSidebar, toggleMobileSidebar }) => {
           <button
             onClick={() => {
               setProfileOpen(!profileOpen);
-              setNotifOpen(false);
+              setNotifPanelOpen(false);
             }}
             className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
@@ -279,6 +300,82 @@ const Navbar = ({ toggleSidebar, toggleMobileSidebar }) => {
         </div>
       </div>
     </header>
+
+    {/* New Order Arrived Floating Popup */}
+    {newOrderPopup && (
+      <div
+        role="alertdialog"
+        aria-live="assertive"
+        className="fixed bottom-5 right-5 z-[9998] w-[calc(100vw-2.5rem)] sm:w-96 bg-white dark:bg-slate-900 border border-brand-500/30 dark:border-brand-500/40 rounded-2xl shadow-2xl p-4 animate-in slide-in-from-bottom-4 fade-in duration-200"
+      >
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <ShoppingBag className="w-5 h-5" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 truncate">
+                  {newOrderPopup.title || 'New Order Arrived'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={dismissOrderPopup}
+                aria-label="Close new order popup"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-650 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-700 dark:text-slate-200 mt-1 leading-relaxed">
+              {newOrderPopup.message}
+            </p>
+            <div className="mt-2 flex items-center gap-2 flex-wrap">
+              {newOrderPopup.orderNumber && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200">
+                  #{newOrderPopup.orderNumber}
+                </span>
+              )}
+              {newOrderPopup.amount > 0 && (
+                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                  ₹{Number(newOrderPopup.amount).toLocaleString('en-IN')}
+                </span>
+              )}
+              <span className="text-[10px] text-slate-400 ml-auto">
+                {formatTimeAgo(newOrderPopup.createdAt)}
+              </span>
+            </div>
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const targetOrderId = newOrderPopup.orderId;
+                  if (newOrderPopup._id && !newOrderPopup.isRead) {
+                    markAsRead(newOrderPopup._id);
+                  }
+                  dismissOrderPopup();
+                  setNotifPanelOpen(false);
+                  navigate(targetOrderId ? `/orders/${targetOrderId}` : '/orders');
+                }}
+                className="flex-1 py-2 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition-colors"
+              >
+                View Order
+              </button>
+              <button
+                type="button"
+                onClick={dismissOrderPopup}
+                className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium transition-colors"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 };
 
