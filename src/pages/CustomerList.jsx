@@ -160,7 +160,11 @@ const CustomerList = () => {
     {
       header: 'Phone Number',
       accessor: 'phone',
-      cell: (row) => <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{row.phone || 'No phone'}</span>
+      cell: (row) => (
+        <span className="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">
+          {row.phone || 'No phone'}
+        </span>
+      )
     },
     {
       header: 'Event Promos',
@@ -170,18 +174,24 @@ const CustomerList = () => {
         if (list.length === 0) {
           return <span className="text-xs text-slate-400">-</span>;
         }
+        const statusStyles = {
+          redeemed: 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50',
+          reserved: 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-900/50',
+          revoked: 'bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/30 dark:text-rose-300 dark:border-rose-900/50',
+          unused: 'bg-violet-50 text-violet-700 border-violet-200/80 dark:bg-violet-950/30 dark:text-violet-300 dark:border-violet-900/50'
+        };
         return (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-[210px] max-w-[320px]">
             {list.map((a) => (
               <span
                 key={a.id}
-                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wider ${
-                  a.status === 'redeemed'
-                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
-                    : 'bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-300'
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-lg border text-[10px] font-bold uppercase tracking-wider ${
+                  statusStyles[a.status] || statusStyles.unused
                 }`}
               >
-                {a.coupon?.code || 'PROMO'} · {a.status}
+                <span>{a.coupon?.code || 'PROMO'}</span>
+                <span className="opacity-45">•</span>
+                <span className="font-semibold opacity-85">{a.status}</span>
               </span>
             ))}
           </div>
@@ -197,7 +207,7 @@ const CustomerList = () => {
       header: 'Join Date',
       accessor: 'createdAt',
       cell: (row) => (
-        <span className="text-xs text-slate-550 dark:text-slate-400">
+        <span className="text-xs text-slate-550 dark:text-slate-400 whitespace-nowrap">
           {new Date(row.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
         </span>
       )
@@ -206,11 +216,11 @@ const CustomerList = () => {
       header: 'Actions',
       accessor: 'id',
       cell: (row) => (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 whitespace-nowrap">
           <button
             type="button"
             onClick={() => navigate(`/customers/${row.id}`)}
-            className="btn-secondary text-xs flex items-center justify-center gap-1 py-1.5 px-3 border border-slate-200 dark:border-slate-800"
+            className="btn-secondary text-xs flex items-center justify-center gap-1 py-1.5 px-3 border border-slate-200 dark:border-slate-800 whitespace-nowrap"
           >
             <Eye className="w-3.5 h-3.5" />
             Details
