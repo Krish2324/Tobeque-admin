@@ -25,6 +25,7 @@ const BannerList = () => {
   const [bannerLink, setBannerLink] = useState('');
   const [position, setPosition] = useState('home_slider');
   const [sortOrder, setSortOrder] = useState('0');
+  const [showOpacity, setShowOpacity] = useState(true);
   const [status, setStatus] = useState(true);
   const [imageFile, setImageFile] = useState(null);
   const [mobileImageFile, setMobileImageFile] = useState(null);
@@ -71,6 +72,7 @@ const BannerList = () => {
       setBannerLink(banner.bannerLink || '');
       setPosition(banner.position);
       setSortOrder(banner.sortOrder);
+      setShowOpacity(banner.position === 'promo_bottom' ? Boolean(banner.showOpacity) : banner.showOpacity !== false);
       setStatus(banner.status);
     } else {
       setEditingBanner(null);
@@ -80,6 +82,7 @@ const BannerList = () => {
       setBannerLink('');
       setPosition('home_slider');
       setSortOrder('0');
+      setShowOpacity(true);
       setStatus(true);
     }
     setImageFile(null);
@@ -98,6 +101,7 @@ const BannerList = () => {
       formData.append('bannerLink', bannerLink);
       formData.append('position', position);
       formData.append('sortOrder', sortOrder);
+      formData.append('showOpacity', showOpacity);
       formData.append('status', status);
 
       if (imageFile) {
@@ -431,7 +435,13 @@ const BannerList = () => {
               <label className="form-label text-xs">Placement Slot</label>
               <select
                 value={position}
-                onChange={(e) => setPosition(e.target.value)}
+                onChange={(e) => {
+                  const nextPos = e.target.value;
+                  setPosition(nextPos);
+                  if (!editingBanner) {
+                    setShowOpacity(nextPos !== 'promo_bottom');
+                  }
+                }}
                 className="form-input text-xs h-[38px] py-1 bg-slate-50 dark:bg-slate-800"
               >
                 <option value="home_slider">Home Main Carousel Slider</option>
@@ -523,6 +533,19 @@ const BannerList = () => {
                 className="form-input text-xs"
               />
             </div>
+          </div>
+
+          <div className="flex items-center gap-3 py-1.5">
+            <input
+              type="checkbox"
+              id="bannerShowOpacity"
+              checked={showOpacity}
+              onChange={(e) => setShowOpacity(e.target.checked)}
+              className="w-4 h-4 text-brand-600 border-slate-300 rounded"
+            />
+            <label htmlFor="bannerShowOpacity" className="text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+              Turn on dark opacity overlay on this banner
+            </label>
           </div>
 
           <div className="flex items-center gap-3 py-1.5">

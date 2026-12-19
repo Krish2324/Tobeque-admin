@@ -11,7 +11,8 @@ import {
   ShieldCheck,
   ShieldAlert,
   CheckCircle2,
-  ExternalLink
+  ExternalLink,
+  Trash2
 } from 'lucide-react';
 import api from '../services/api';
 import { useNotification } from '../context/NotificationContext';
@@ -31,6 +32,7 @@ const CustomerDetail = () => {
   const [promoAssignments, setPromoAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [promoDeleteTarget, setPromoDeleteTarget] = useState(null);
 
   const fetchCustomerDetail = useCallback(async () => {
     setLoading(true);
@@ -66,6 +68,21 @@ const CustomerDetail = () => {
       showNotification(err.response?.data?.error || 'Failed to update customer status.', 'error');
     } finally {
       setStatusModalOpen(false);
+    }
+  };
+
+  const handleDeletePromoAssignment = async () => {
+    if (!customer || !promoDeleteTarget) return;
+    try {
+      const res = await api.delete(`/api/customers/${customer.id}/promos/${promoDeleteTarget.id}`);
+      if (res.data?.success) {
+        showNotification(res.data.message || 'Assigned coupon deleted successfully!', 'success');
+        setPromoAssignments((prev) => prev.filter((item) => item.id !== promoDeleteTarget.id));
+      }
+    } catch (err) {
+      showNotification(err.response?.data?.error || 'Failed to delete assigned coupon.', 'error');
+    } finally {
+      setPromoDeleteTarget(null);
     }
   };
 
@@ -235,6 +252,9 @@ const CustomerDetail = () => {
                   <th className="px-4 py-3">Assigned On</th>
                   <th className="px-4 py-3">Expiry</th>
                   <th className="px-4 py-3">Redeemed Order</th>
+                  {['superadmin', 'manager'].includes(admin?.role) && (
+                    <th className="px-4 py-3 text-right">Action</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -295,6 +315,19 @@ const CustomerDetail = () => {
                           <span className="text-slate-400">-</span>
                         )}
                       </td>
+                      {['superadmin', 'manager'].includes(admin?.role) && (
+                        <td className="px-4 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setPromoDeleteTarget(pa)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-950/30 dark:text-rose-400 text-[11px] font-semibold transition-colors cursor-pointer"
+                            title="Delete Coupon"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Delete
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -379,6 +412,14 @@ const CustomerDetail = () => {
         onConfirm={handleToggleStatus}
         title={customer.status === 'active' ? 'Block Customer Account' : 'Activate Customer Account'}
         message={`Are you sure you want to ${customer.status === 'active' ? 'block' : 'activate'} the account for "${customer.email || customer.phone || fullName}"?`}
+      />
+
+      <DeleteModal
+        isOpen={Boolean(promoDeleteTarget)}
+        onClose={() => setPromoDeleteTarget(null)}
+        onConfirm={handleDeletePromoAssignment}
+        title="Delete Customer Promo Code"
+        message={`Are you sure you want to remove promo code "${promoDeleteTarget?.coupon?.code || ''}" from "${fullName}"? They will no longer be able to use this coupon.`}
       />
     </div>
   );
